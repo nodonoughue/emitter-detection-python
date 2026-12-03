@@ -311,30 +311,34 @@ def toa_error_cross_corr(snr: npt.ArrayLike,
                          pulse_len: npt.ArrayLike,
                          bandwidth_rms: npt.ArrayLike | None=None):
     """
-    Computes the timing error for a Cross-Correlation time of arrival
+    Computes the timing error variance for a Cross-Correlation time of arrival
     estimator, given the input signal's bandwidth, pulse length, and RMS
-    bandwidth.
+    bandwidth.  This is the Cramer-Rao bound for the delay of a known waveform in white noise,
+
+        var(tau) = 1 / (8 pi^2 * B_rms^2 * E/N0),   E/N0 = SNR * B * T
+
+    where E/N0 is the signal energy over the noise power spectral density, so the variance has units of s^2.
 
     Ported from MATLAB Code
-    
+
     Nicholas O'Donoughue
     11 March 2021
-    
+
     :param snr: Signal-to-Noise ratio [dB]
     :param bandwidth: Input signal bandwidth [Hz]
     :param pulse_len: Length of the input signal [s]
     :param bandwidth_rms: RMS bandwidth of input signal [Hz]
     :return: Expected time of arrival error variance [s^2]
-    """    
+    """
 
     # Convert input SNR to linear units
     snr_lin = db_to_lin(snr)
 
-    # Compute the product of SNR, bandwidth, pulse length, and RMS bandwidth
-    a = snr_lin * bandwidth * pulse_len * bandwidth_rms
+    # Energy-to-noise-density ratio, E/N0 = SNR * B * T (dimensionless)
+    energy_to_noise = snr_lin * bandwidth * pulse_len
 
-    # Invert and apply 8*pi scale factor
-    return 1/(8*np.pi*a)
+    # Invert and apply the 8*pi^2*B_rms^2 scale factor (B_rms in Hz, so the result is in s^2)
+    return 1/(8*np.pi**2*bandwidth_rms**2*energy_to_noise)
 
 
 def tdoa_cov_from_snr(x_sensor: npt.ArrayLike,

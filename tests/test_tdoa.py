@@ -428,12 +428,11 @@ def test_toa_error_peak_detection_vectorized():
 # ===========================================================================
 
 def test_toa_error_cross_corr_formula():
-    """At 0 dB SNR, bw=1e6, T=1e-3, bw_rms=1e6: error = 1/(8π * 1e9)."""
+    """At 0 dB SNR, bw=1e6, T=1e-3, bw_rms=1e6: variance = 1/(8 pi^2 * bw_rms^2 * SNR * bw * T) [s^2]."""
     bw, T, bw_rms = 1e6, 1e-3, 1e6
-    expected = 1.0 / (8 * np.pi * db_to_lin(0.0) * bw * T * bw_rms)
+    expected = 1.0 / (8 * np.pi ** 2 * bw_rms ** 2 * db_to_lin(0.0) * bw * T)
     result = model.toa_error_cross_corr(0.0, bw, T, bw_rms)
-    assert equal_to_tolerance(result, expected, tol=1e-20), \
-        f"Expected {expected:.3e} s², got {result:.3e}"
+    assert abs(result - expected) <= 1e-12 * expected
 
 
 def test_toa_error_cross_corr_positive():

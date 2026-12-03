@@ -79,7 +79,7 @@ def test_tdoa_toa_error_known_snr():
     """toa_error_cross_corr at a fixed SNR matches the analytic formula."""
     snr_db = 10.0
     snr_lin = db_to_lin(snr_db)
-    expected = 1.0 / (8.0 * np.pi * snr_lin * BW_HZ * PULSE_LEN_S * BW_RMS_HZ)
+    expected = 1.0 / (8.0 * np.pi ** 2 * snr_lin * BW_HZ * PULSE_LEN_S * BW_RMS_HZ ** 2)   # s^2
     result = tdoa_model.toa_error_cross_corr(snr_db, BW_HZ, PULSE_LEN_S, BW_RMS_HZ)
     assert equal_to_tolerance(result, expected, tol=1e-9)
 
