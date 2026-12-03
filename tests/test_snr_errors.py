@@ -44,7 +44,7 @@ def test_snr_known_range():
     """Hand-verify SNR at a known range."""
     r = 1000.0  # metres
     prop_gain_db = 20.0 * np.log10(speed_of_light / (4.0 * np.pi * r * FREQ_HZ))
-    expected_snr = MDS_DBW + ERP_DBW + prop_gain_db
+    expected_snr = ERP_DBW + prop_gain_db - MDS_DBW      # received power minus the noise floor (MDS)
 
     # Single sensor at exactly r = 1000 m from source at origin
     x_s = np.array([[1000.], [0.]])  # (2, 1) sensor
@@ -318,7 +318,7 @@ def test_snr_2d_uses_free_space():
 
     r = 1000.0
     expected_loss = get_free_space_path_loss(r, FREQ_HZ, include_atm_loss=False)
-    expected_snr = ERP_DBW - expected_loss + MDS_DBW
+    expected_snr = ERP_DBW - expected_loss - MDS_DBW
     assert equal_to_tolerance(snr[0], expected_snr, tol=1e-9)
 
 
