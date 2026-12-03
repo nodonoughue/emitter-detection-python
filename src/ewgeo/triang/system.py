@@ -23,6 +23,7 @@ class DirectionFinder(PassiveSurveillanceSystem):
                  aperture_m: float | None = None,
                  coord_system: str | None = None,
                  enu_ref_lla: tuple | None = None,
+                 aperture_el_m: float | None = None,
                  **kwargs):
 
         super().__init__(x, cov, **kwargs)
@@ -32,7 +33,8 @@ class DirectionFinder(PassiveSurveillanceSystem):
         if erp_dbw is not None:
             self._snr_params = dict(erp_dbw=erp_dbw, mds_dbw=mds_dbw,
                                     freq_hz=freq_hz, aperture_m=aperture_m,
-                                    coord_system=coord_system, enu_ref_lla=enu_ref_lla)
+                                    coord_system=coord_system, enu_ref_lla=enu_ref_lla,
+                                    aperture_el_m=aperture_el_m)
 
         # Overwrite uncertainty search defaults
         self.default_bias_search_epsilon = self._default_aoa_bias_search_epsilon
@@ -126,7 +128,7 @@ class DirectionFinder(PassiveSurveillanceSystem):
         params = self._resolve_snr_params(snr_overrides)
         if params is None:
             return self.cov
-        return model.aoa_cov_from_snr(x_sensor=self.pos, x_source=x_source, **params)
+        return model.aoa_cov_from_snr(x_sensor=self.pos, x_source=x_source, do_2d_aoa=self.do_2d_aoa, **params)
 
     ## ============================================================================================================== ##
     ## Solver Methods

@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `DirectionFinder(aperture_el_m=...)` and `triang.model.aoa_cov_from_snr(aperture_el_m=..., do_2d_aoa=...)`:
+  SNR-based covariance for 2-D AOA (azimuth and elevation). With `do_2d_aoa=True` the covariance is
+  2N x 2N in measurement order (N azimuth variances, then N elevation variances); the elevation block uses
+  the same interferometer model with the elevation baseline (default: the azimuth baseline).
+
+### Fixed
+- `DirectionFinder.compute_cov` returned an N x N covariance when `do_2d_aoa=True` (2N measurements), so
+  SNR-based covariances could not be used with 2-D AOA. It now returns 2N x 2N. One-dimensional AOA results
+  are unchanged.
+- `compute_crlb` on a `HybridPassiveSurveillanceSystem` built only from SNR-capable subordinates ignored
+  their SNR covariances and failed ("no raw covariance matrix is defined"). It now uses the hybrid's
+  `compute_cov`. Hybrids with static covariances are unchanged.
+
 ## [0.1.0] - 2026-03-12
 
 ### Added

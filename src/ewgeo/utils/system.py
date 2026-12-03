@@ -38,7 +38,10 @@ class PassiveSurveillanceSystem(ABC):
                             ``pulse_len_s * sqrt(4/3)``)
 
     **AOA / DirectionFinder**:
-      - ``aperture_m``  — Interferometer baseline length [m]
+      - ``aperture_m``  — Interferometer baseline length [m] (azimuth)
+      - ``aperture_el_m`` — Elevation baseline length [m]; used only with ``do_2d_aoa=True``
+                            (the covariance is then 2N x 2N: azimuth variances, then elevation variances).
+                            Optional; defaults to ``aperture_m``.
 
     **Hybrid** (``HybridPassiveSurveillanceSystem``):
       - Pass SNR-capable sub-PSS objects (AOA, TDOA, FDOA) at construction.
@@ -1387,7 +1390,9 @@ class PassiveSurveillanceSystem(ABC):
             # so perf.compute_crlb_gaussian re-evaluates covariance at each candidate position.
             overrides = snr_overrides or {}
             params = self._resolve_snr_params(overrides)
-            if params is not None:
+            # A hybrid keeps its SNR parameters in its subordinate systems, so its own params are None;
+            # has_snr_cov reports whether any subordinate uses the SNR path.
+            if params is not None or self.has_snr_cov:
                 kwargs['cov'] = lambda x: self.compute_cov(x, **overrides)
             else:
                 kwargs['cov'] = self.cov
