@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- `utils.snr.compute_snr_per_sensor` now returns `ERP - path_loss - mds_dbw` (it added `mds_dbw`). `mds_dbw` is the
+  received power at which the SNR is 0 dB (a negative dBW level such as -120), so the old sign made every SNR
+  hundreds of dB too low (a 1 km, 1 GHz, 30 dBW link gave -182 dB instead of +58 dB). **Behavior change:** all
+  SNR-based covariances (`aoa_cov_from_snr`, `tdoa_cov_from_snr`, `fdoa_cov_from_snr`, `compute_cov`) move
+  accordingly; code that compensated by passing a positive `mds_dbw` must now pass the physical (negative) level.
+- `tdoa.model.toa_error_cross_corr` now returns a variance in s^2, the cross-correlation bound
+  `1 / (8 pi^2 B_rms^2 SNR B T)`. It returned `1 / (8 pi SNR B T B_rms)`, which has units of seconds (for
+  B = 10 MHz, T = 1 us, 10 dB: sigma 3.9 ns instead of 11.7 us). **Behavior change:** TDOA covariances from SNR
+  shrink by about three orders of magnitude in sigma, and the cross-correlation curves of
+  `make_figures/chapter11.py` (figure 5) change accordingly; its label positions were placed for the old values.
+- `prop.model.get_path_loss` with atmospheric absorption and no atmosphere supplied now works for any number of
+  links. It built the atmosphere from the unique transmitter/receiver heights, so it returned a wrong shape for 1 or
+  2 links at one altitude and raised `ValueError` for 3 or more; `compute_snr_per_sensor` uses it by default. The
+  atmosphere is now evaluated per link at the mean of its transmitter and receiver heights.
+
 ## [1.2.4] - 2026-12-03
 
 ### Added
