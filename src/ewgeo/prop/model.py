@@ -20,7 +20,8 @@ def get_path_loss(range_m, freq_hz, tx_ht_m, rx_ht_m, include_atm_loss=True, atm
     :param rx_ht_m: Receiver height [m]
     :param include_atm_loss: Boolean flag.  If true (default) then atmospheric absorption is modeled [Default=True]
     :param atmosphere: Atmospheric loss parameter struct, must match the format expected by calcAtmLoss. If blank, then
-                      a standard atmosphere will be used.
+                      a standard atmosphere is used for each link, evaluated at the mean of that link's transmitter
+                      and receiver heights (so ranges and heights may be arrays of any matching shape).
     :return: Path Loss [dB]
     """
 
@@ -36,10 +37,21 @@ def get_path_loss(range_m, freq_hz, tx_ht_m, rx_ht_m, include_atm_loss=True, atm
 
     if include_atm_loss:
         if atmosphere is None:
-            ht_vals = np.unique(np.concatenate([np.ravel(tx_ht_m), np.ravel(rx_ht_m)]))
-            atmosphere = atm.reference.get_standard_atmosphere(np.sort(ht_vals))
-
-        loss_atmosphere = atm.model.calc_atm_loss(freq_hz, gas_path_len_m=range_m, atmosphere=atmosphere)
+            # Standard atmosphere, one per link, evaluated at the mean of the link's transmitter and receiver
+            # heights (a first-order, one-way approximation to the absorption along a sloped path).  Each link
+            # then has its own loss coefficient, which broadcasts element-wise against its own range.
+            shape = np.broadcast(np.asarray(range_m), np.asarray(tx_ht_m), np.asarray(rx_ht_m)).shape
+            mid_ht = np.broadcast_to(0.5 * (np.asarray(tx_ht_m, dtype=float) + np.asarray(rx_ht_m, dtype=float)), shape)
+            range_b = np.broadcast_to(np.asarray(range_m, dtype=float), shape)
+            if mid_ht.size > 1:
+                atmosphere = atm.reference.get_standard_atmosphere(mid_ht.ravel())
+            else:
+                atmosphere = atm.reference.get_standard_atmosphere(float(mid_ht.ravel()[0]))
+            loss_atmosphere = np.reshape(
+                atm.model.calc_atm_loss(freq_hz, gas_path_len_m=range_b.ravel() if range_b.size > 1
+                                        else float(range_b.ravel()[0]), atmosphere=atmosphere), shape)
+        else:
+            loss_atmosphere = atm.model.calc_atm_loss(freq_hz, gas_path_len_m=range_m, atmosphere=atmosphere)
     else:
         loss_atmosphere = 0
 
