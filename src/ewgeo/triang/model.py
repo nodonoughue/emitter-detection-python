@@ -524,17 +524,30 @@ def aoa_cov_from_snr(x_sensor: npt.ArrayLike,
                      freq_hz: float,
                      aperture_m: float,
                      coord_system: str | None = None,
-                     enu_ref_lla: tuple | None = None) -> CovarianceMatrix:
+                     enu_ref_lla: tuple | None = None,
+                     aperture_el_m: float | None = None,
+                     do_2d_aoa: bool = False) -> CovarianceMatrix:
     """
-    Compute a diagonal per-sensor AOA covariance matrix from SNR-derived interferometer errors.
+    Compute a diagonal AOA covariance matrix from SNR-derived interferometer errors.
+
+    With ``do_2d_aoa=False`` (default) the result is the N x N diagonal azimuth covariance, one entry per
+    sensor.  With ``do_2d_aoa=True`` it is the 2N x 2N diagonal covariance matching the measurement order
+    of 2-D AOA (see :func:`measurement`): the N azimuth variances first, then the N elevation variances.
+    Both axes use the same interferometer model (:func:`aoa_error_from_snr`) and the same per-sensor SNR;
+    they differ only in the baseline (``aperture_m`` for azimuth, ``aperture_el_m`` for elevation).
 
     :param x_sensor: (n_dim, n_sensor) array of sensor positions [m]
     :param x_source: (n_dim,) source position [m]
     :param erp_dbw: Effective radiated power [dBW]
     :param mds_dbw: Minimum detectable signal / noise floor [dBW]
     :param freq_hz: Carrier frequency [Hz]
-    :param aperture_m: Interferometer baseline length [m]
-    :return: N×N diagonal CovarianceMatrix in AOA units [rad²]
+    :param aperture_m: Interferometer baseline length for azimuth [m]
+    :param coord_system: None | 'enu' | 'ecef'; see :func:`ewgeo.utils.snr.compute_snr_per_sensor`
+    :param enu_ref_lla: (lat_deg, lon_deg, alt_m) of the ENU origin; see the same function
+    :param aperture_el_m: Interferometer baseline length for elevation [m]; only used when ``do_2d_aoa`` is
+                          True.  If None, the azimuth baseline ``aperture_m`` is used for elevation too.
+    :param do_2d_aoa: If True, include the elevation measurements (2N x 2N result)
+    :return: Diagonal CovarianceMatrix in AOA units [rad²]; N x N, or 2N x 2N when ``do_2d_aoa`` is True
     """
     from ewgeo.utils.snr import compute_snr_per_sensor
 
@@ -542,6 +555,12 @@ def aoa_cov_from_snr(x_sensor: npt.ArrayLike,
                                     erp_dbw=erp_dbw, mds_dbw=mds_dbw, freq_hz=freq_hz,
                                     coord_system=coord_system, enu_ref_lla=enu_ref_lla)
 
-    aoa_variances = aoa_error_from_snr(snr_db, freq_hz, aperture_m)
+    aoa_variances = np.atleast_1d(aoa_error_from_snr(snr_db, freq_hz, aperture_m))
 
-    return CovarianceMatrix(np.diag(np.atleast_1d(aoa_variances)))
+    if do_2d_aoa:
+        if aperture_el_m is None:
+            aperture_el_m = aperture_m
+        el_variances = np.atleast_1d(aoa_error_from_snr(snr_db, freq_hz, aperture_el_m))
+        aoa_variances = np.concatenate((aoa_variances, el_variances))
+
+    return CovarianceMatrix(np.diag(aoa_variances))

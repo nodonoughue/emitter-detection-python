@@ -565,3 +565,164 @@ def test_hybrid_compute_snr_override_on_static_pss():
                           bandwidth_hz=BW_HZ, pulse_len_s=PULSE_LEN_S)
     assert snr.shape == (6,)
     assert np.all(np.isfinite(snr))
+
+
+# ===========================================================================
+# 2-D AOA (azimuth + elevation): SNR-based covariance
+# ===========================================================================
+
+X_SENSOR_3D = np.array([[0., 1000., 500.], [0., 0., 866.], [100., 120., 90.]])   # 3 sensors, 3-D
+X_SOURCE_3D = np.array([500., 300., 0.])
+APERTURE_EL_M = 5.0
+
+
+def _snr_df(do_2d_aoa=True, aperture_el_m=None, x=X_SENSOR_3D, **kw):
+    return DirectionFinder(x=x, do_2d_aoa=do_2d_aoa, erp_dbw=ERP_DBW, mds_dbw=MDS_DBW, freq_hz=FREQ_HZ,
+                           aperture_m=APERTURE_M, aperture_el_m=aperture_el_m, **kw)
+
+
+def test_aoa_cov_from_snr_1d_default_is_unchanged():
+    """Without do_2d_aoa the result is the original N x N azimuth covariance (regression guard)."""
+    cov = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M)
+    assert cov.cov.shape == (3, 3)
+    same = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                         aperture_el_m=APERTURE_EL_M, do_2d_aoa=False)
+    np.testing.assert_array_equal(cov.cov, same.cov)          # the elevation aperture is ignored in 1-D
+
+
+def test_aoa_cov_from_snr_2d_shape_and_diagonal():
+    cov = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                        aperture_el_m=APERTURE_EL_M, do_2d_aoa=True)
+    m = cov.cov
+    assert m.shape == (6, 6)                                  # 3 azimuths, then 3 elevations
+    np.testing.assert_array_equal(m, np.diag(np.diag(m)))
+
+
+def test_aoa_cov_from_snr_2d_blocks_match_the_formula():
+    snr_db = compute_snr_per_sensor(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ)
+    cov = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                        aperture_el_m=APERTURE_EL_M, do_2d_aoa=True)
+    d = np.diag(cov.cov)
+    np.testing.assert_allclose(d[:3], triang_model.aoa_error_from_snr(snr_db, FREQ_HZ, APERTURE_M), rtol=1e-12)
+    np.testing.assert_allclose(d[3:], triang_model.aoa_error_from_snr(snr_db, FREQ_HZ, APERTURE_EL_M), rtol=1e-12)
+
+
+def test_aoa_cov_from_snr_2d_azimuth_block_equals_1d_result():
+    one = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M)
+    two = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                        aperture_el_m=APERTURE_EL_M, do_2d_aoa=True)
+    np.testing.assert_array_equal(two.cov[:3, :3], one.cov)
+
+
+def test_aoa_cov_from_snr_2d_elevation_defaults_to_the_azimuth_aperture():
+    default = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                            do_2d_aoa=True)
+    d = np.diag(default.cov)
+    np.testing.assert_array_equal(d[:3], d[3:])
+
+
+def test_aoa_cov_from_snr_2d_larger_elevation_aperture_lower_elevation_error():
+    small = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                          aperture_el_m=2.0, do_2d_aoa=True)
+    large = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                          aperture_el_m=20.0, do_2d_aoa=True)
+    assert np.all(np.diag(large.cov)[3:] < np.diag(small.cov)[3:])
+    np.testing.assert_array_equal(np.diag(large.cov)[:3], np.diag(small.cov)[:3])     # azimuth unaffected
+
+
+def test_df_2d_compute_cov_shape_matches_num_measurements():
+    """The bug: compute_cov returned N x N for a 2N-measurement DirectionFinder."""
+    pss = _snr_df()
+    cov = pss.compute_cov(X_SOURCE_3D)
+    assert pss.num_measurements == 6 and cov.cov.shape == (6, 6)
+
+
+def test_df_2d_compute_cov_matches_the_model_function():
+    pss = _snr_df(aperture_el_m=APERTURE_EL_M)
+    expected = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                             aperture_el_m=APERTURE_EL_M, do_2d_aoa=True)
+    np.testing.assert_allclose(pss.compute_cov(X_SOURCE_3D).cov, expected.cov, rtol=1e-12)
+
+
+def test_df_1d_compute_cov_is_unchanged_by_the_new_parameter():
+    pss = _snr_df(do_2d_aoa=False, aperture_el_m=APERTURE_EL_M)
+    expected = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M)
+    np.testing.assert_array_equal(pss.compute_cov(X_SOURCE_3D).cov, expected.cov)
+
+
+def test_df_2d_call_time_override_of_the_elevation_aperture():
+    pss = _snr_df(aperture_el_m=APERTURE_EL_M)
+    over = pss.compute_cov(X_SOURCE_3D, aperture_el_m=20.0)
+    expected = triang_model.aoa_cov_from_snr(X_SENSOR_3D, X_SOURCE_3D, ERP_DBW, MDS_DBW, FREQ_HZ, APERTURE_M,
+                                             aperture_el_m=20.0, do_2d_aoa=True)
+    np.testing.assert_allclose(over.cov, expected.cov, rtol=1e-12)
+
+
+def test_df_2d_without_snr_parameters_returns_the_static_covariance():
+    static = CovarianceMatrix(np.eye(6) * 1e-4)
+    pss = DirectionFinder(x=X_SENSOR_3D, cov=static, do_2d_aoa=True)
+    assert pss.compute_cov(X_SOURCE_3D) is pss.cov
+
+
+def test_df_2d_crlb_through_the_snr_path_equals_the_explicit_covariance():
+    pss = _snr_df(aperture_el_m=APERTURE_EL_M)
+    via_snr = pss.compute_crlb(x_source=X_SOURCE_3D)
+    explicit = pss.compute_crlb(x_source=X_SOURCE_3D, cov=pss.compute_cov(X_SOURCE_3D))
+    np.testing.assert_allclose(via_snr.cov, explicit.cov, rtol=1e-9)
+    assert np.all(np.isfinite(via_snr.cov))
+
+
+def test_df_2d_crlb_multiple_source_positions_through_the_snr_path():
+    pss = _snr_df(aperture_el_m=APERTURE_EL_M)
+    x = np.array([[500., 600.], [300., 200.], [0., 0.]])
+    crlb = pss.compute_crlb(x_source=x)
+    assert len(crlb) == 2
+    for k in range(2):
+        one = pss.compute_crlb(x_source=x[:, k], cov=pss.compute_cov(x[:, k]))
+        np.testing.assert_allclose(crlb[k].cov, one.cov, rtol=1e-9)
+
+
+def test_hybrid_with_2d_aoa_compute_cov_shape_and_blocks():
+    aoa = _snr_df(aperture_el_m=APERTURE_EL_M)
+    tdoa = TDOAPassiveSurveillanceSystem(
+        x=X_SENSOR_3D, variance_is_toa=False, erp_dbw=ERP_DBW, mds_dbw=MDS_DBW, freq_hz=FREQ_HZ,
+        bandwidth_hz=BW_HZ, pulse_len_s=PULSE_LEN_S)
+    pss = HybridPassiveSurveillanceSystem(aoa=aoa, tdoa=tdoa)
+    cov = pss.compute_cov(X_SOURCE_3D)
+    assert pss.num_measurements == 6 + 2 and cov.cov.shape == (8, 8)
+    np.testing.assert_allclose(cov.cov[:6, :6], aoa.compute_cov(X_SOURCE_3D).cov, rtol=1e-12)
+    np.testing.assert_array_equal(cov.cov[:6, 6:], 0.0)                # AOA and TDOA are independent
+
+
+def test_hybrid_with_2d_aoa_crlb_runs_and_beats_aoa_alone():
+    aoa = _snr_df(aperture_el_m=APERTURE_EL_M)
+    tdoa = TDOAPassiveSurveillanceSystem(
+        x=X_SENSOR_3D, variance_is_toa=False, erp_dbw=ERP_DBW, mds_dbw=MDS_DBW, freq_hz=FREQ_HZ,
+        bandwidth_hz=BW_HZ, pulse_len_s=PULSE_LEN_S)
+    pss = HybridPassiveSurveillanceSystem(aoa=aoa, tdoa=tdoa)
+    both = pss.compute_crlb(x_source=X_SOURCE_3D)
+    alone = aoa.compute_crlb(x_source=X_SOURCE_3D)
+    assert np.all(np.isfinite(both.cov))
+    assert np.trace(both.cov) <= np.trace(alone.cov) * (1 + 1e-9)
+
+
+def test_hybrid_crlb_uses_the_subordinate_snr_covariances_1d():
+    """Hybrid.compute_crlb must use its SNR covariance (it previously fell back to a missing static one)."""
+    aoa = _snr_df(do_2d_aoa=False, x=X_SENSOR)          # 1-D AOA is a horizontal-plane model: 2-D geometry
+    tdoa = TDOAPassiveSurveillanceSystem(
+        x=X_SENSOR, variance_is_toa=False, erp_dbw=ERP_DBW, mds_dbw=MDS_DBW, freq_hz=FREQ_HZ,
+        bandwidth_hz=BW_HZ, pulse_len_s=PULSE_LEN_S)
+    pss = HybridPassiveSurveillanceSystem(aoa=aoa, tdoa=tdoa)
+    via_snr = pss.compute_crlb(x_source=X_SOURCE)
+    explicit = pss.compute_crlb(x_source=X_SOURCE, cov=pss.compute_cov(X_SOURCE))
+    np.testing.assert_allclose(via_snr.cov, explicit.cov, rtol=1e-9)
+
+
+def test_hybrid_with_static_covariance_is_unaffected_by_the_snr_path_change():
+    static = CovarianceMatrix(np.eye(3) * 1e-4)
+    aoa = DirectionFinder(x=X_SENSOR, cov=static)
+    tdoa = TDOAPassiveSurveillanceSystem(x=X_SENSOR, cov=CovarianceMatrix(np.eye(3) * 1e-16), ref_idx=0)
+    pss = HybridPassiveSurveillanceSystem(aoa=aoa, tdoa=tdoa)
+    assert not pss.has_snr_cov
+    np.testing.assert_allclose(pss.compute_crlb(x_source=X_SOURCE).cov,
+                               pss.compute_crlb(x_source=X_SOURCE, cov=pss.cov).cov, rtol=1e-12)
