@@ -18,6 +18,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   B = 10 MHz, T = 1 us, 10 dB: sigma 3.9 ns instead of 11.7 us). **Behavior change:** TDOA covariances from SNR
   shrink by about three orders of magnitude in sigma, and the cross-correlation curves of
   `make_figures/chapter11.py` (figure 5) change accordingly; its label positions were placed for the old values.
+- `tdoa.model.tdoa_cov_from_snr` default RMS bandwidth is now `B / sqrt(3)` (spectrally flat, as in the textbook), was
+  `B / sqrt(12)`; default TOA sigma drops by 2x.
 - `prop.model.get_path_loss` with atmospheric absorption and no atmosphere supplied now works for any number of
   links. It built the atmosphere from the unique transmitter/receiver heights, so it returned a wrong shape for 1 or
   2 links at one altitude and raised `ValueError` for 3 or more; `compute_snr_per_sensor` uses it by default. The
