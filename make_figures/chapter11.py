@@ -452,7 +452,7 @@ def make_figure_5(prefix=None):
 
     # Compute the variances.  Peak detection is in chips^2; convert to s^2 with the chip duration (1/B).
     chip_s = 1.0 / bw
-    var_peak = tdoa.model.toa_error_peak_detection(snr_db)[np.newaxis, :] * chip_s[:, np.newaxis] ** 2
+    var_peak = tdoa.model.toa_error_peak_detection(snr_db[np.newaxis, :], chip_s[:, np.newaxis])
     var_cross_corr = tdoa.model.toa_error_cross_corr(snr_db[np.newaxis, :], bw[:, np.newaxis],
                                                      pulse_len_vec[:, np.newaxis], bw_rms[:, np.newaxis])
 

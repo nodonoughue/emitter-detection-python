@@ -285,10 +285,14 @@ def error(x_sensor: npt.ArrayLike,
     return epsilon
 
 
-def toa_error_peak_detection(snr: npt.ArrayLike):
+def toa_error_peak_detection(snr: npt.ArrayLike,
+                             chip_s: npt.ArrayLike | None = None):
     """
     Computes the error in time of arrival estimation for a peak detection 
-    algorithm, based on input SNR.
+    algorithm, based on input SNR:  sigma^2 = 1 / (2 * SNR_lin).
+
+    The time delay in this expression is measured in chips, so the variance is returned in chips^2 unless the
+    chip duration is supplied (textbook Eq. 11.40).
     
     Ported from MATLAB Code
     
@@ -296,14 +300,21 @@ def toa_error_peak_detection(snr: npt.ArrayLike):
     11 March 2021
     
     :param snr: Signal-to-Noise Ratio [dB]
-    :return: expected time of arrival error variance [s^2]
+    :param chip_s: Optional chip duration [s] (the inverse of the signal bandwidth).  If given, the variance is
+                   converted to s^2.
+    :return: expected time of arrival error variance [chips^2], or [s^2] if chip_s is provided
     """
 
     # Convert SNR to linear units
     snr_lin = db_to_lin(snr)
 
     # Compute Error
-    return 1/(2*snr_lin)
+    var_chips = 1/(2*snr_lin)
+
+    if chip_s is None:
+        return var_chips
+
+    return var_chips * np.asarray(chip_s) ** 2
 
 
 def toa_error_cross_corr(snr: npt.ArrayLike,

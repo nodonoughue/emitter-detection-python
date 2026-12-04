@@ -52,3 +52,13 @@ def test_toa_cov_from_snr_uses_the_corrected_variance():
     snr_db = compute_snr_per_sensor(x, src, 50.0, -100.0, FREQ_HZ, coord_system='enu')
     expected = [tdoa_model.toa_error_cross_corr(s, B_HZ, T_S, B_RMS_HZ) for s in snr_db]
     np.testing.assert_allclose(np.diag(cov.cov), expected, rtol=1e-12)
+
+
+def test_peak_detection_chips_and_seconds():
+    snr_db = np.array([0.0, 10.0, 20.0])
+    var_chips = tdoa_model.toa_error_peak_detection(snr_db)
+    np.testing.assert_allclose(var_chips, 1.0 / (2.0 * 10 ** (snr_db / 10)), rtol=1e-12)   # chips^2
+    chip_s = 1.0 / B_HZ
+    np.testing.assert_allclose(tdoa_model.toa_error_peak_detection(snr_db, chip_s), var_chips * chip_s ** 2, rtol=1e-12)
+    # 0 dB: sigma = 0.7071 chips
+    assert np.sqrt(var_chips[0]) == pytest.approx(np.sqrt(0.5), rel=1e-12)
