@@ -365,13 +365,13 @@ def tdoa_cov_from_snr(x_sensor: npt.ArrayLike,
     :param freq_hz: Carrier frequency [Hz]
     :param bandwidth_hz: Signal bandwidth [Hz]
     :param pulse_len_s: Pulse length [s]
-    :param bandwidth_rms_hz: RMS bandwidth [Hz]; defaults to bandwidth_hz / sqrt(12)
+    :param bandwidth_rms_hz: RMS bandwidth [Hz]; defaults to bandwidth_hz / sqrt(3)
     :return: N×N diagonal CovarianceMatrix in TOA units [s²]
     """
     from ewgeo.utils.snr import compute_snr_per_sensor
 
     if bandwidth_rms_hz is None:
-        bandwidth_rms_hz = bandwidth_hz / np.sqrt(12.0)
+        bandwidth_rms_hz = bandwidth_hz / np.sqrt(3.0)
 
     snr_db = compute_snr_per_sensor(x_sensor=x_sensor, x_source=x_source,
                                     erp_dbw=erp_dbw, mds_dbw=mds_dbw, freq_hz=freq_hz,

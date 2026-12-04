@@ -16,7 +16,7 @@ FREQ_HZ = 10e9
 # ===========================================================================
 
 B_HZ, T_S = 10e6, 1e-6
-B_RMS_HZ = B_HZ / np.sqrt(12.0)
+B_RMS_HZ = B_HZ / np.sqrt(3.0)
 
 
 def test_toa_error_is_the_cross_correlation_bound():
@@ -35,7 +35,7 @@ def test_toa_error_has_units_of_seconds_squared():
 
 def test_toa_error_typical_values_are_nanoseconds_not_microseconds():
     sigma_s = np.sqrt(tdoa_model.toa_error_cross_corr(10.0, B_HZ, T_S, B_RMS_HZ))
-    assert 3.0e-9 < sigma_s < 5.0e-9                                   # about 3.9 ns, not 11.7 us
+    assert 1.5e-9 < sigma_s < 2.5e-9                                   # about 1.95 ns (B_RMS = B/sqrt(3)), not 11.7 us
 
 
 def test_toa_error_scaling_laws():
