@@ -73,7 +73,9 @@ def compute_snr_per_sensor(x_sensor: npt.ArrayLike,
     :param x_sensor: (n_dim, n_sensor) sensor positions [m]
     :param x_source: (n_dim,) or (n_dim, 1) source position [m]
     :param erp_dbw: Effective radiated power [dBW]
-    :param mds_dbw: Minimum detectable signal / noise floor [dBW]
+    :param mds_dbw: Minimum detectable signal [dBW]: the received power at which the SNR is 0 dB (the noise
+        floor, inclusive of receiver gain and loss terms), typically a large negative number such as -120.
+        SNR = ERP - path_loss - mds_dbw.
     :param freq_hz: Carrier frequency [Hz]
     :param coord_system: None | 'enu' | 'ecef'.  When None (or when positions
         are 2-D), free-space path loss without atmospheric correction is used.
@@ -105,5 +107,6 @@ def compute_snr_per_sensor(x_sensor: npt.ArrayLike,
         # No height information — use free-space only, no atmospheric correction
         path_loss_db = get_free_space_path_loss(r, freq_hz, include_atm_loss=False)
 
-    # SNR = ERP - path_loss + MDS  (MDS is the noise floor reference)
-    return erp_dbw - path_loss_db + mds_dbw
+    # SNR = received power - noise floor = (ERP - path_loss) - MDS.  The MDS is the received power at which the
+    # SNR is 0 dB, so it is subtracted (it is a negative dBW level, e.g. -120 dBW).
+    return erp_dbw - path_loss_db - mds_dbw
