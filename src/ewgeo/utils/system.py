@@ -22,7 +22,8 @@ class PassiveSurveillanceSystem(ABC):
 
     **Common to all subclasses** (always required when using SNR mode):
       - ``erp_dbw``   — Effective radiated power [dBW]
-      - ``mds_dbw``   — Minimum detectable signal / noise floor [dBW]
+      - ``mds_dbw``   — Minimum detectable signal / noise floor [dBW]: the received power at which the
+                        SNR is 0 dB (SNR = ERP - path loss - ``mds_dbw``)
       - ``freq_hz``   — Carrier frequency [Hz]
 
     **TDOA** (``TDOAPassiveSurveillanceSystem``):

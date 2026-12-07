@@ -447,29 +447,32 @@ def make_figure_5(prefix=None):
     bw = np.array([5e6, 1e9])
     bw_rms = bw/np.sqrt(3)
     pulse_len_vec = np.array([6.4e-6, 10e-6])
-    snr_db = np.linspace(start=0, stop=60, num=100)
+    snr_db = np.linspace(start=-30, stop=30, num=100)
     # snr_linear = 10 ** (snr_db/10)
 
-    # Compute the variances
-    var_peak = tdoa.model.toa_error_peak_detection(snr_db)
+    # Compute the variances.  Peak detection is in chips^2; convert to s^2 with the chip duration (1/B).
+    chip_s = 1.0 / bw
+    var_peak = tdoa.model.toa_error_peak_detection(snr_db[np.newaxis, :], chip_s[:, np.newaxis])
     var_cross_corr = tdoa.model.toa_error_cross_corr(snr_db[np.newaxis, :], bw[:, np.newaxis],
                                                      pulse_len_vec[:, np.newaxis], bw_rms[:, np.newaxis])
 
-    # Draw the figure
+    # Draw the figure: peak detection in black, cross-correlation in color; 5 MHz solid, 1 GHz dashed
     fig5 = plt.figure()
-
-    plt.semilogy(snr_db, np.sqrt(var_peak)*1e6, label='Peak Detection')
-    plt.text(20, .9e5, 'Peak Detection', rotation=-13)
-    plt.semilogy(snr_db, np.sqrt(var_cross_corr[0, :])*1e6,
-                 label="Cross-Correlation, BT={}".format(pulse_len_vec[0]*bw[0]))
-    plt.text(20, .9, 'Cross-Correlation, BT=32', rotation=-13)
-    plt.semilogy(snr_db, np.sqrt(var_cross_corr[1, :])*1e6,
-                 label="Cross-Correlation, BT={}".format(pulse_len_vec[1]*bw[1]))
-    plt.text(20, .001, 'Cross-Correlation, BT=10,000', rotation=-13)
+    names = ['Peak Detection, 5 MHz', 'Peak Detection, 1 GHz',
+             'Cross-Correlation, BT={:d}'.format(int(round(pulse_len_vec[0] * bw[0]))),
+             'Cross-Correlation, BT=10,000']
+    sigma_ns = np.concatenate((np.sqrt(var_peak), np.sqrt(var_cross_corr)), axis=0) * 1e9
+    colors = ['k', 'k', 'C0', 'C1']
+    styles = ['-', '--', '-', '--']
+    for this_sigma, this_name, this_color, this_style in zip(sigma_ns, names, colors, styles):
+        plt.semilogy(snr_db, this_sigma, color=this_color, linestyle=this_style, label=this_name)
+        # Label each curve at -25 dB SNR, slightly above the curve
+        plt.text(-25, 2.2 * np.interp(-25, snr_db, this_sigma), this_name, rotation=-9, fontsize=9)
 
     # Label Axes
-    plt.ylabel(r'$\sigma$ [$\mu$s]')
+    plt.ylabel(r'$\sigma$ [ns]')
     plt.xlabel('SNR [dB]')
+    plt.ylim(1e-3, 1e3)
     # plt.legend(loc='upper right')
 
     # Save Output

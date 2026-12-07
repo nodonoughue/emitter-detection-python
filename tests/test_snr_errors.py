@@ -44,7 +44,7 @@ def test_snr_known_range():
     """Hand-verify SNR at a known range."""
     r = 1000.0  # metres
     prop_gain_db = 20.0 * np.log10(speed_of_light / (4.0 * np.pi * r * FREQ_HZ))
-    expected_snr = MDS_DBW + ERP_DBW + prop_gain_db
+    expected_snr = ERP_DBW + prop_gain_db - MDS_DBW      # received power minus the noise floor (MDS)
 
     # Single sensor at exactly r = 1000 m from source at origin
     x_s = np.array([[1000.], [0.]])  # (2, 1) sensor
@@ -79,7 +79,7 @@ def test_tdoa_toa_error_known_snr():
     """toa_error_cross_corr at a fixed SNR matches the analytic formula."""
     snr_db = 10.0
     snr_lin = db_to_lin(snr_db)
-    expected = 1.0 / (8.0 * np.pi * snr_lin * BW_HZ * PULSE_LEN_S * BW_RMS_HZ)
+    expected = 1.0 / (8.0 * np.pi ** 2 * snr_lin * BW_HZ * PULSE_LEN_S * BW_RMS_HZ ** 2)   # s^2
     result = tdoa_model.toa_error_cross_corr(snr_db, BW_HZ, PULSE_LEN_S, BW_RMS_HZ)
     assert equal_to_tolerance(result, expected, tol=1e-9)
 
@@ -318,7 +318,7 @@ def test_snr_2d_uses_free_space():
 
     r = 1000.0
     expected_loss = get_free_space_path_loss(r, FREQ_HZ, include_atm_loss=False)
-    expected_snr = ERP_DBW - expected_loss + MDS_DBW
+    expected_snr = ERP_DBW - expected_loss - MDS_DBW
     assert equal_to_tolerance(snr[0], expected_snr, tol=1e-9)
 
 

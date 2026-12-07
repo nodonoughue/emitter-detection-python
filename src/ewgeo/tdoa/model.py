@@ -285,10 +285,14 @@ def error(x_sensor: npt.ArrayLike,
     return epsilon
 
 
-def toa_error_peak_detection(snr: npt.ArrayLike):
+def toa_error_peak_detection(snr: npt.ArrayLike,
+                             chip_s: npt.ArrayLike | None = None):
     """
     Computes the error in time of arrival estimation for a peak detection 
-    algorithm, based on input SNR.
+    algorithm, based on input SNR:  sigma^2 = 1 / (2 * SNR_lin).
+
+    The time delay in this expression is measured in chips, so the variance is returned in chips^2 unless the
+    chip duration is supplied (textbook Eq. 11.40).
     
     Ported from MATLAB Code
     
@@ -296,14 +300,21 @@ def toa_error_peak_detection(snr: npt.ArrayLike):
     11 March 2021
     
     :param snr: Signal-to-Noise Ratio [dB]
-    :return: expected time of arrival error variance [s^2]
+    :param chip_s: Optional chip duration [s] (the inverse of the signal bandwidth).  If given, the variance is
+                   converted to s^2.
+    :return: expected time of arrival error variance [chips^2], or [s^2] if chip_s is provided
     """
 
     # Convert SNR to linear units
     snr_lin = db_to_lin(snr)
 
     # Compute Error
-    return 1/(2*snr_lin)
+    var_chips = 1/(2*snr_lin)
+
+    if chip_s is None:
+        return var_chips
+
+    return var_chips * np.asarray(chip_s) ** 2
 
 
 def toa_error_cross_corr(snr: npt.ArrayLike,
@@ -311,30 +322,34 @@ def toa_error_cross_corr(snr: npt.ArrayLike,
                          pulse_len: npt.ArrayLike,
                          bandwidth_rms: npt.ArrayLike | None=None):
     """
-    Computes the timing error for a Cross-Correlation time of arrival
+    Computes the timing error variance for a Cross-Correlation time of arrival
     estimator, given the input signal's bandwidth, pulse length, and RMS
-    bandwidth.
+    bandwidth.  This is the Cramer-Rao bound for the delay of a known waveform in white noise,
+
+        var(tau) = 1 / (8 pi^2 * B_rms^2 * E/N0),   E/N0 = SNR * B * T
+
+    where E/N0 is the signal energy over the noise power spectral density, so the variance has units of s^2.
 
     Ported from MATLAB Code
-    
+
     Nicholas O'Donoughue
     11 March 2021
-    
+
     :param snr: Signal-to-Noise ratio [dB]
     :param bandwidth: Input signal bandwidth [Hz]
     :param pulse_len: Length of the input signal [s]
     :param bandwidth_rms: RMS bandwidth of input signal [Hz]
     :return: Expected time of arrival error variance [s^2]
-    """    
+    """
 
     # Convert input SNR to linear units
     snr_lin = db_to_lin(snr)
 
-    # Compute the product of SNR, bandwidth, pulse length, and RMS bandwidth
-    a = snr_lin * bandwidth * pulse_len * bandwidth_rms
+    # Energy-to-noise-density ratio, E/N0 = SNR * B * T (dimensionless)
+    energy_to_noise = snr_lin * bandwidth * pulse_len
 
-    # Invert and apply 8*pi scale factor
-    return 1/(8*np.pi*a)
+    # Invert and apply the 8*pi^2*B_rms^2 scale factor (B_rms in Hz, so the result is in s^2)
+    return 1/(8*np.pi**2*bandwidth_rms**2*energy_to_noise)
 
 
 def tdoa_cov_from_snr(x_sensor: npt.ArrayLike,
@@ -361,13 +376,13 @@ def tdoa_cov_from_snr(x_sensor: npt.ArrayLike,
     :param freq_hz: Carrier frequency [Hz]
     :param bandwidth_hz: Signal bandwidth [Hz]
     :param pulse_len_s: Pulse length [s]
-    :param bandwidth_rms_hz: RMS bandwidth [Hz]; defaults to bandwidth_hz / sqrt(12)
+    :param bandwidth_rms_hz: RMS bandwidth [Hz]; defaults to bandwidth_hz / sqrt(3)
     :return: N×N diagonal CovarianceMatrix in TOA units [s²]
     """
     from ewgeo.utils.snr import compute_snr_per_sensor
 
     if bandwidth_rms_hz is None:
-        bandwidth_rms_hz = bandwidth_hz / np.sqrt(12.0)
+        bandwidth_rms_hz = bandwidth_hz / np.sqrt(3.0)
 
     snr_db = compute_snr_per_sensor(x_sensor=x_sensor, x_source=x_source,
                                     erp_dbw=erp_dbw, mds_dbw=mds_dbw, freq_hz=freq_hz,
